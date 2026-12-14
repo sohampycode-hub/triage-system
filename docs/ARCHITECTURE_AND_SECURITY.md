@@ -7,23 +7,24 @@
 
 ## 1. End-to-End Request & Event Flow
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Staff as Staff (Reception / Nurse / Doctor / Admin)
-    participant FE as Next.js Frontend
-    participant BE as FastAPI Backend
-    participant DSA as Heap + 14-Factor Scorer + Undo Stack
-    participant DB as PostgreSQL (triage_db)
-    participant WS as WebSocket (/api/v1/triage/ws)
+```text
 
-    Staff->>FE: Authenticate & submit clinical action
-    FE->>BE: REST request with HttpOnly session cookie
-    BE->>BE: Verify JWT + Role (RBAC) + Audit middleware
-    BE->>DSA: Score patient / update vitals / age / pop / assign / undo
-    BE->>DB: Persist encrypted PHI, vitals, scores & audit events
-    BE->>WS: Broadcast QUEUE_UPDATED / OPERATIONS_UPDATED
-    WS-->>FE: Push live update to command view & activity ticker
+Staff (Reception / Nurse / Doctor / Admin)
+   |
+   |  1. Authenticate & submit clinical action
+   v
+Next.js Frontend
+   |
+   |  2. REST request with HttpOnly session cookie
+   v
+FastAPI Backend
+   |  |-- 3. Verify JWT + Role (RBAC) + Audit middleware
+   |  |-- 4. Run DSA logic (Heap / 14-Factor Scorer / Aging / Undo)
+   |  |-- 5. Persist encrypted PHI, vitals, scores & audit events ---> PostgreSQL (triage_db)
+   |  +-- 6. Broadcast QUEUE_UPDATED / OPERATIONS_UPDATED ------------> WebSocket (/api/v1/triage/ws)
+   v
+Live Command View & Clinical Activity Ticker update in real time
+
 ```
 
 ---
@@ -49,107 +50,27 @@ Each triage evaluation computes:
 ---
 
 ## 3. Relational Database Schema (`triage_db`)
+```text
 
-```mermaid
-erDiagram
-    users ||--o{ user_sessions : owns
-    users ||--o{ audit_events : triggers
-    patients ||--o{ vital_logs : has
-    patients ||--o{ triage_scores : evaluated_by
-    doctors ||--o{ patients : assigned_to
-    treatment_bays ||--o{ patients : occupies
+users (id, email, full_name, role, password_hash, totp_secret_enc, mfa_enabled, is_active)
+  |-- 1:N --> user_sessions (id, user_id, refresh_token_hash, expires_at, revoked)
+  +-- 1:N --> audit_events (id, actor_user_id, action, resource_type, resource_id, details, created_at)
 
-    users {
-        uuid id PK
-        string email UK
-        string full_name
-        string role
-        string password_hash
-        string totp_secret_enc
-        bool mfa_enabled
-        bool is_active
-    }
+doctors (id, doctor_code, display_name, specialty, is_available)
+  +-- 1:N --> patients.assigned_doctor_id
 
-    user_sessions {
-        uuid id PK
-        uuid user_id FK
-        string refresh_token_hash
-        datetime expires_at
-        bool revoked
-    }
+treatment_bays (id, bay_code, bay_type, capacity_tier, is_operational, is_occupied)
+  +-- 1:N --> patients.assigned_bay_id
 
-    patients {
-        uuid id PK
-        string patient_token UK
-        int arrival_sequence UK
-        string full_name_enc
-        string phone_enc
-        string national_id_enc
-        string address_enc
-        int age_years
-        string sex
-        json existing_conditions
-        string workflow_status
-        uuid assigned_doctor_id FK
-        uuid assigned_bay_id FK
-        datetime arrived_at
-    }
+patients (id, patient_token, arrival_sequence, full_name_enc, phone_enc, national_id_enc,
+          address_enc, age_years, sex, existing_conditions, workflow_status,
+          assigned_doctor_id, assigned_bay_id, arrived_at)
+  |-- 1:N --> vital_logs (id, patient_id, spo2, heart_rate, systolic_bp, diastolic_bp,
+  |                       respiratory_rate, temperature_c, consciousness_avpu, pain_score,
+  |                       chief_complaint, chief_complaint_severity, resource_demand_level, recorded_at)
+  +-- 1:N --> triage_scores (id, patient_id, priority_score, base_score, aging_bonus,
+                          red_flag_override, red_flag_reasons, factor_breakdown, calculated_at)
 
-    vital_logs {
-        uuid id PK
-        uuid patient_id FK
-        int spo2
-        int heart_rate
-        int systolic_bp
-        int diastolic_bp
-        int respiratory_rate
-        float temperature_c
-        string consciousness_avpu
-        int pain_score
-        string chief_complaint
-        int chief_complaint_severity
-        int resource_demand_level
-        datetime recorded_at
-    }
-
-    triage_scores {
-        uuid id PK
-        uuid patient_id FK
-        float priority_score
-        float base_score
-        float aging_bonus
-        bool red_flag_override
-        json red_flag_reasons
-        json factor_breakdown
-        datetime calculated_at
-    }
-
-    doctors {
-        uuid id PK
-        string doctor_code UK
-        string display_name
-        string specialty
-        bool is_available
-    }
-
-    treatment_bays {
-        uuid id PK
-        string bay_code UK
-        string bay_type
-        int capacity_tier
-        bool is_operational
-        bool is_occupied
-    }
-
-    audit_events {
-        uuid id PK
-        uuid actor_user_id FK
-        string action
-        string resource_type
-        string resource_id
-        json details
-        datetime created_at
-    }
 ```
 
 ---

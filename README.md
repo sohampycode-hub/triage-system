@@ -11,45 +11,32 @@ A full-stack **Emergency Triage Management System** engineered for real-time eme
 
 ## System Architecture Graph
 
-```mermaid
-flowchart LR
-    subgraph Client["Next.js App Router (Frontend)"]
-        UI_HOME["/ Live Command & Ticker"]
-        UI_LOGIN["/login Auth & TOTP MFA"]
-        UI_REC["/reception Intake & Telemetry"]
-        UI_NURSE["/nurse Vitals & Aging"]
-        UI_DOC["/doctor Chart, 14-Factor & Bays"]
-        UI_ADM["/admin Ops, Timeline & Undo"]
-    end
+```text
 
-    subgraph API["FastAPI Backend (/api/v1)"]
-        AUTH["Auth, JWT Cookies, TOTP & RBAC"]
-        TRIAGE_SVC["Triage Service & Runtime State"]
-        HEAP["HashIndexedMaxHeap O(log n) + O(1)"]
-        SCORER["14-Factor Scorer & Red-Flag Overrides"]
-        AGING["Wait-Time Aging Loop"]
-        UNDO["Timeline Log & LIFO Undo Stack"]
-        WS["WebSocket Broadcaster (/triage/ws)"]
-    end
-
-    subgraph Data["Persistence & External APIs"]
-        PG[("PostgreSQL (triage_db)")]
-        METEO["Open-Meteo Weather API"]
-        OSRM["OSRM Routing API"]
-    end
-
-    Client <-->|REST + Cookies + WS| API
-    TRIAGE_SVC --> HEAP
-    TRIAGE_SVC --> SCORER
-    TRIAGE_SVC --> AGING
-    TRIAGE_SVC --> UNDO
-    TRIAGE_SVC --> WS
-    API <-->|Async SQLAlchemy| PG
-    UI_REC -->|Live Context| METEO
-    UI_REC -->|ETA & Distance| OSRM
++-------------------------------------------------------------------+
+|                  Next.js App Router (Frontend)                    |
+|  / (Live Command & Ticker)   /login (Auth & TOTP MFA)             |
+|  /reception (Intake & APIs)  /nurse (Vitals & Aging)              |
+|  /doctor (Chart & Bays)      /admin (Ops, Timeline & Undo)        |
++---------------------------------+---------------------------------+
+                                  |
+                     REST + Cookies + WebSocket
+                                  v
++-------------------------------------------------------------------+
+|                   FastAPI Backend (/api/v1)                       |
+|  [Auth, JWT Cookies, TOTP & RBAC]  [Triage Service & Runtime]     |
+|  [HashIndexedMaxHeap O(log n)]     [14-Factor Scorer & Red Flags] |
+|  [Wait-Time Aging Loop]            [Timeline Log & LIFO Undo]     |
+|  [WebSocket Broadcaster (/api/v1/triage/ws)]                      |
++-----------------+-------------------------------+-----------------+
+                  |                               |
+     Async SQLAlchemy (asyncpg)              Live Telemetry
+                  v                               v
+   +------------------------------+   +---------------------------+
+   |  PostgreSQL (triage_db)      |   |  Open-Meteo & OSRM APIs   |
+   +------------------------------+   +---------------------------+
+   
 ```
-
----
 
 ## Tech Stack
 

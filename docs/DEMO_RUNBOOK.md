@@ -30,14 +30,20 @@ docker compose up --build
 
 ## 2. Role-by-Role Clinical Walkthrough
 
-```mermaid
-flowchart TD
-    A["/login (Auth + TOTP MFA)"] --> B["/reception (Intake + Weather/OSRM)"]
-    B --> C["/nurse (Vitals + Aging Tick)"]
-    C --> D["/doctor (Pop Next + Chart + 14-Factor + Assign/Release)"]
-    D --> E["/admin (Doctors, Bays, Timeline & LIFO Undo)"]
-    A --> F["/ (Live Queue, Analytics & Activity Ticker)"]
-```
+/login (Auth + TOTP MFA)
+   |
+   +---> /reception (Patient Intake + Open-Meteo & OSRM Telemetry)
+   |        |
+   |        v
+   |     /nurse (Log Vitals + Wait-Time Aging Tick)
+   |        |
+   |        v
+   |     /doctor (Pop Next + Decrypted Chart + 14-Factor Score + Bay/Doctor Assign & Release)
+   |        |
+   |        v
+   |     /admin (Manage Doctors/Bays + Timeline + LIFO Undo)
+   |
+   +---> / (Live Priority Queue + Analytics + Clinical Activity Ticker)
 
 1. **Authentication & TOTP MFA (`/login`):**
    - Sign in with a staff account.
