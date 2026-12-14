@@ -30,6 +30,8 @@ docker compose up --build
 
 ## 2. Role-by-Role Clinical Walkthrough
 
+```text
+
 /login (Auth + TOTP MFA)
    |
    +---> /reception (Patient Intake + Open-Meteo & OSRM Telemetry)
@@ -44,6 +46,8 @@ docker compose up --build
    |     /admin (Manage Doctors/Bays + Timeline + LIFO Undo)
    |
    +---> / (Live Priority Queue + Analytics + Clinical Activity Ticker)
+
+```
 
 1. **Authentication & TOTP MFA (`/login`):**
    - Sign in with a staff account.
