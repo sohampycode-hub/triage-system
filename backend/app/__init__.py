@@ -1,0 +1,1 @@
+"""Emergency Triage Management System backend package."""
