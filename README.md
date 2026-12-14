@@ -1,54 +1,176 @@
 # Emergency Triage Management System
 
-A full-stack Emergency Triage Management System built with FastAPI, SQLAlchemy (async), PostgreSQL, and Next.js (App Router, TypeScript, Tailwind CSS). Designed around real-time clinical prioritization, explainable triage scoring, role-based access control, field-level PII encryption, and live WebSocket telemetry.
+[![Repo](https://img.shields.io/badge/GitHub-sohampycode--hub%2Ftriage--system-0f172a?logo=github)](https://github.com/sohampycode-hub/triage-system)
+[![Backend](https://img.shields.io/badge/Backend-FastAPI%20%7C%20SQLAlchemy%20Async%20%7C%20PostgreSQL-38bdf8)](#tech-stack)
+[![Frontend](https://img.shields.io/badge/Frontend-Next.js%20App%20Router%20%7C%20TypeScript%20%7C%20Tailwind-10b981)](#tech-stack)
+[![Status](https://img.shields.io/badge/Roadmap-35%2F35%20Phases%20Complete-f59e0b)](#roadmap-status)
 
-## Core Architecture & DSA Engine
+A full-stack **Emergency Triage Management System** engineered for real-time emergency department prioritization, explainable 14-factor clinical scoring, wait-time aging, reversible clinical actions (LIFO undo stack), field-level PHI encryption, TOTP multi-factor authentication, 4-role RBAC, and live WebSocket telemetry.
 
-- Hash-Indexed Max-Heap (HashIndexedMaxHeap): Priority queue for active waiting patients supporting O(log n) insertion, extraction, and re-heapification with O(1) lookup by patient_token (TRG-XXXXX) during vitals updates and aging ticks.
-- 14-Factor Triage Scorer & Red-Flag Overrides: Evaluates physiological vitals, complaint severity, age, comorbidities, resource demand, wait time, and environmental/transit risk, with red-flag overrides for critical physiological thresholds.
-- Wait-Time Aging Loop (AgingLoopRunner / apply_aging_tick): Advances wait duration and dynamically recalculates aging bonuses so waiting patients do not get starved.
-- Clinical Timeline & LIFO Undo Stack (ClinicalTimelineLog / ClinicalUndoStack): Tracks clinical actions chronologically and supports reversible state restoration.
-- Live Telemetry & External APIs: Real-time WebSocket updates (/api/v1/triage/ws), clinical activity ticker, explainable score breakdowns, and live Open-Meteo + OSRM context.
+---
 
-## Security & Role-Based Access Control (RBAC)
+## System Architecture Graph
 
-- 4-Role RBAC: ADMIN, DOCTOR, TRIAGE_NURSE, and RECEPTION enforced on backend endpoints and frontend route guards.
-- Auth & MFA: JWT + HttpOnly cookie sessions with TOTP multi-factor authentication (pyotp).
-- Field-Level PII Encryption: Sensitive patient fields (full_name_enc, phone_enc, national_id_enc, address_enc) are encrypted at rest; DSA evaluation operates on non-PII AbstractedPatientContext objects.
+```mermaid
+flowchart LR
+    subgraph Client["Next.js App Router (Frontend)"]
+        UI_HOME["/ Live Command & Ticker"]
+        UI_LOGIN["/login Auth & TOTP MFA"]
+        UI_REC["/reception Intake & Telemetry"]
+        UI_NURSE["/nurse Vitals & Aging"]
+        UI_DOC["/doctor Chart, 14-Factor & Bays"]
+        UI_ADM["/admin Ops, Timeline & Undo"]
+    end
 
-## Project Structure
+    subgraph API["FastAPI Backend (/api/v1)"]
+        AUTH["Auth, JWT Cookies, TOTP & RBAC"]
+        TRIAGE_SVC["Triage Service & Runtime State"]
+        HEAP["HashIndexedMaxHeap O(log n) + O(1)"]
+        SCORER["14-Factor Scorer & Red-Flag Overrides"]
+        AGING["Wait-Time Aging Loop"]
+        UNDO["Timeline Log & LIFO Undo Stack"]
+        WS["WebSocket Broadcaster (/triage/ws)"]
+    end
 
-- backend/ - FastAPI app, async SQLAlchemy models & Alembic migrations, DSA/scoring/service layers, TOTP helper (scripts/get_totp.py), and pytest suite.
-- frontend/ - Next.js App Router consoles (/, /login, /reception, /nurse, /doctor, /admin) and shared clinical components.
-- docs/ - PROJECT_STATE.md, ARCHITECTURE_AND_SECURITY.md, and DEMO_RUNBOOK.md.
-- docker-compose.yml & .env.example - Container orchestration and environment variable template.
+    subgraph Data["Persistence & External APIs"]
+        PG[("PostgreSQL (triage_db)")]
+        METEO["Open-Meteo Weather API"]
+        OSRM["OSRM Routing API"]
+    end
 
-## Local Setup
+    Client <-->|REST + Cookies + WS| API
+    TRIAGE_SVC --> HEAP
+    TRIAGE_SVC --> SCORER
+    TRIAGE_SVC --> AGING
+    TRIAGE_SVC --> UNDO
+    TRIAGE_SVC --> WS
+    API <-->|Async SQLAlchemy| PG
+    UI_REC -->|Live Context| METEO
+    UI_REC -->|ETA & Distance| OSRM
+```
 
-### 1. Backend
+---
+
+## Tech Stack
+
+| Layer | Technologies | Responsibility |
+| :--- | :--- | :--- |
+| **Backend API** | Python, FastAPI, Uvicorn, Pydantic v2 | Async REST endpoints, WebSocket streaming, RBAC guards, audit logging |
+| **Database & ORM** | PostgreSQL, SQLAlchemy (async), `asyncpg`, Alembic | Persistent storage (`triage_db`), encrypted PHI columns, schema migrations |
+| **Triage Engine (DSA)** | Custom `HashIndexedMaxHeap`, 14-factor scorer, aging tick, timeline & LIFO undo | Real-time priority ordering, red-flag overrides, wait-time starvation prevention, reversible actions |
+| **Security** | `bcrypt`, JWT (`HttpOnly` cookies), TOTP MFA (`pyotp`), field-level encryption | Credential hashing, session management, 2FA verification, encrypted PII at rest |
+| **Frontend UI** | Next.js (App Router), React, TypeScript, Tailwind CSS | Role-aware consoles, explainable score panel, WebSocket activity ticker |
+| **External Telemetry** | Open-Meteo, OSRM | Environmental/weather conditions and driving distance/ETA context |
+| **Containerization** | Docker, Docker Compose (`docker-compose.yml`) | Local & containerized multi-service orchestration (`db`, `backend`, `frontend`) |
+
+---
+
+## Repository Structure Tree
+
+```text
+triage-system/
+├── .env.example
+├── .gitignore
+├── docker-compose.yml
+├── README.md
+├── backend/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── alembic/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── api/
+│   │   ├── core/
+│   │   │   └── config.py
+│   │   ├── dsa/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   ├── security/
+│   │   └── services/
+│   ├── scripts/
+│   │   └── get_totp.py
+│   └── tests/
+│       └── test_auth_session.py
+├── frontend/
+│   ├── Dockerfile
+│   ├── package.json
+│   ├── next.config.ts (or .mjs)
+│   ├── app/
+│   │   ├── page.tsx
+│   │   ├── login/page.tsx
+│   │   ├── reception/page.tsx
+│   │   ├── nurse/page.tsx
+│   │   ├── doctor/page.tsx
+│   │   └── admin/page.tsx
+│   ├── components/
+│   │   ├── ClinicalActivityTicker.tsx
+│   │   ├── RoleGuardShell.tsx
+│   │   └── ScoreBreakdownPanel.tsx
+│   ├── lib/
+│   │   ├── api.ts
+│   │   ├── auth.ts
+│   │   └── types.ts
+│   └── scripts/
+│       └── check-routes.mjs
+└── docs/
+    ├── ARCHITECTURE_AND_SECURITY.md
+    ├── DEMO_RUNBOOK.md
+    └── PROJECT_STATE.md
+```
+
+---
+
+## Clinical Roles & Consoles
+
+| Role | Primary Route | Key Capabilities |
+| :--- | :--- | :--- |
+| `RECEPTION` | `/reception` | Register new patients (`TRG-XXXXX`), encrypt PII, view Open-Meteo & OSRM context |
+| `TRIAGE_NURSE` | `/nurse` | Log clinical vitals, trigger wait-time aging ticks, observe dynamic heap reprioritization |
+| `DOCTOR` | `/doctor` | Pop highest-priority patient, inspect decrypted PHI chart, view 14-factor breakdown, assign specialty doctor & capacity-tiered bay, release with disposition & handover note |
+| `ADMIN` | `/admin` | Manage doctors and bays, inspect timeline events, execute LIFO undo on reversible clinical actions |
+
+---
+
+## Quick Start (Local Development)
+
+### 1. Backend Setup
+```bash
 cd backend
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
+```
 
 Run backend tests:
+```bash
 pytest -v
+```
 
-### 2. Frontend
+### 2. Frontend Setup
+```bash
 cd frontend
 npm install
 npx tsc --noEmit
+node scripts/check-routes.mjs
 npm run build
 npm run dev
+```
 
-### 3. Docker Compose (Optional)
-Copy .env.example to .env, set strong secrets for non-development environments, and run:
+### 3. Docker Compose
+```bash
+cd C:\Projects\triage-system
+copy .env.example .env
 docker compose config
 docker compose up --build
+```
 
-## Documentation
+---
 
-- Architecture, Schema & Security Reference: docs/ARCHITECTURE_AND_SECURITY.md
-- End-to-End Demo Runbook: docs/DEMO_RUNBOOK.md
-- Project Phase Log: docs/PROJECT_STATE.md
+## Roadmap Status & Documentation
+
+All **35 phases** of the development roadmap are complete (`docs/PROJECT_STATE.md`).
+
+- **Architecture, Schema & Security Reference:** [`docs/ARCHITECTURE_AND_SECURITY.md`](docs/ARCHITECTURE_AND_SECURITY.md)
+- **End-to-End Demo Runbook:** [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md)
+- **Project Phase Log:** [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md)
